@@ -11,7 +11,7 @@ Face-recognition attendance system with FastAPI backend, Firebase Firestore, att
 ## Setup
 
 ```bash
-git clone <your-repo-url>
+git clone <https://github.com/OOIJIN/Face-Recognition-Backend>
 cd FYP
 python -m venv .venv
 source .venv/bin/activate

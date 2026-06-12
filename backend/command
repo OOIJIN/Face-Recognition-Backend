@@ -1,0 +1,137 @@
+echo "http://$(ip addr show eth0 | grep 'inet ' | awk '{print $2}' | cut -d/ -f1):8000"
+check api address
+
+run training face recognition
+
+python train_arcface_scratch.py   --rec data/casia-webface/train.rec   --idx data/casia-webface/train.idx   --out data/outputs_final   --max_ids 8000   --batch 32  --workers 8   --epochs 40  --lr 0.002  --amp
+python train_arcface_scratch.py   --rec data/casia-webface/train.rec --idx data/casia-webface/train.idx   --out data/outputs_final --max_ids 8000 --batch 32 --workers 8 --epochs 55 --lr 0.002
+
+conda run -n backend_env python -m backend.scripts.analytics.sarimax_attendance 2>&1
+
+uvicorn backend.api.server:app --host 0.0.0.0 --port 8000
+
+
+
+
+iresnet
+18 - (2,2,2,2)
+34 - (3,4,6,3)
+50 - (3,4,14,3)
+100 - (3,13,30,3)
+
+
+
+cd /home/ooijinshen/FYP/backend/scripts/analytics
+python compare_attendance_models.py
+
+/compare model prediction
+
+
+ curl "http://localhost:8000/labels"
+ curl -X POST "http://localhost:8000/remove_label" -F "user_id=Q2qw2VlUeHeZ5f4gg8RHxMCvXM23"
+
+python - <<'PY'
+from backend.api.db_faces import FaceDB
+from pathlib import Path
+db = FaceDB(Path("data/face_db_custom"))   # not face_db when FACE_REC_MODEL=custom
+db.upsert_student("HOmOgD4i6WV7x5qu86vglkJSgIz2", "Student1")
+print("Updated:", db.list_students())
+PY
+
+
+
+python -m uvicorn backend.api.server:app --host 127.0.0.1 --port 8000 --reload
+
+python backend/scripts/export_firestore_daily_attendance_csv.py \
+  --out data/analytics/firestore_daily_export.csv \
+  --school-dbn 01M015 \
+  --start-date 2026-04-01 \
+  --end-date 2026-04-30
+
+python backend/scripts/merge_firestore_export_with_nyc_csv.py \
+  --nyc "data/data analytic dataset/2018-2019_Daily_Attendance_with_weather_cleaned.csv" \
+  --firestore data/analytics/firestore_daily_export.csv \
+  --out data/analytics/merged_nyc_plus_firestore_training.csv
+
+  rm -f data/models/attendance_xgboost.pkl
+  
+python backend/scripts/analytics/train_best_attendance_model.py
+
+# --- School daily data + weather (Open-Meteo) for retraining forecast ---
+# Optional .env: SCHOOL_WEATHER_LAT=1.3521 SCHOOL_WEATHER_LON=103.8198
+# (also enables Open-Meteo archive+forecast for /analytics/attendance_forecast future weather exog; set ATTENDANCE_OPEN_METEO_FUTURE_EXOG=0 to disable)
+# pip install -r backend/requirements-analytics.txt   # openpyxl for .xlsx export
+# curl -X PUT http://127.0.0.1:8000/analytics/school/weather_location -H "Content-Type: application/json" \
+#   -d '{"latitude":1.2939,"longitude":103.8530,"placeLabel":"Main gate"}'
+# curl http://127.0.0.1:8000/analytics/school/weather_location
+# curl -X POST http://127.0.0.1:8000/analytics/school_day -H "Content-Type: application/json" \
+#   -d '{"day":"2026-05-01","enrolled":500,"present":485,"fetchWeather":true}'
+# curl "http://127.0.0.1:8000/analytics/school_day/records?limit=50"
+# curl -OJ "http://127.0.0.1:8000/analytics/school_day/export.xlsx"
+# curl -X POST "http://127.0.0.1:8000/analytics/school_day/build_merged_training_csv?school_overrides_nyc=true"
+# Then set ATTENDANCE_TRAINING_CSV=/home/ooijinshen/FYP/data/analytics/merged_training_daily.csv
+# Delete data/models/attendance_xgboost.pkl and restart API to retrain on next forecast.
+#
+# Firestore → daily CSV (same columns as NYC training CSV). Set in .env e.g.:
+#   FIRESTORE_ATTENDANCE_COLLECTION=ATTENDANCE_LOG
+#   FIRESTORE_LOG_STUDENT_ID_FIELD=StudentID
+#   FIRESTORE_LOG_CLASS_ID_FIELD=ClassID
+#   FIRESTORE_LOG_DAY_KEY_FIELD=DateString
+#   FIRESTORE_LOG_STATUS_FIELD=Status
+# python backend/scripts/export_firestore_daily_attendance_csv.py --out data/analytics/firestore_daily_export.csv --school-dbn 01M015 --start-date 2026-04-01 --end-date 2026-04-30
+# python backend/scripts/merge_firestore_export_with_nyc_csv.py --nyc "data/data analytic dataset/2018-2019_Daily_Attendance_with_weather_cleaned.csv" --firestore data/analytics/firestore_daily_export.csv --out data/analytics/merged_nyc_plus_firestore_training.csv
+# ATTENDANCE_TRAINING_CSV=.../merged_nyc_plus_firestore_training.csv; rm -f data/models/attendance_xgboost.pkl; python backend/scripts/analytics/train_best_attendance_model.py
+# Remove all Firestore attendance logs: python backend/scripts/remove_all_attendance_logs.py --dry-run   then   --yes
+#   Seeded rows only: --seeded-only   |   Override collection: --attendance-collection ATTENDANCE_LOG
+# Strip denormalized names from logs (keep StudentID/ClassID only):
+#   python backend/scripts/strip_attendance_log_names.py --dry-run
+#   python backend/scripts/strip_attendance_log_names.py --yes
+# Reset all students' today attendance to Pending (clears clock-in/out on existing logs):
+#   python backend/scripts/reset_today_attendance_to_pending.py --dry-run
+#   python backend/scripts/reset_today_attendance_to_pending.py --yes
+
+# Parent-followup link in teacher emails (edit IP when your machine IP changes):
+#   ~/FYP/.env  ->  PUBLIC_NOTIFICATION_BASE_URL=http://10.207.154.80:8000
+# Restart uvicorn after changing .env.
+
+# Seed missing parent (per student) / teacher (per class) USER profiles:
+#   python backend/scripts/seed_missing_parents_and_teachers.py --dry-run
+#   python backend/scripts/seed_missing_parents_and_teachers.py
+
+# Absence scan: 3 consecutive school weekdays (Mon–Fri; weekends skipped). CONSECUTIVE_ABSENCE_DAYS=3
+# Firestore 429 = project daily read limit exhausted — wait until quota resets or upgrade Firebase.
+# Bypass scan for email testing (no Firestore reads for attendance):
+# curl -sS -X POST "http://10.207.154.80:8000/notifications/jobs/consecutive_absence_teacher_email" \
+#   -H "Content-Type: application/json" \
+#   -d '{"prepareOnly":true,"manualFlagged":[{"studentId":"STUDENT_DOC_ID","classId":"Class1","studentName":"Test Student"}]}'
+# Optional .env: CONSECUTIVE_ABSENCE_SCAN_CACHE_SEC=300
+#
+# Consecutive absence — ONE EMAIL PER STUDENT (not one combined class email)
+# Restart uvicorn after pulling code. Response must include: "emailMode": "per_student_with_pdf_v2"
+#
+# WRONG (old / no emails on new server):  {"dryRun": false}  only
+# RIGHT step 1 — scan, no email:
+curl -sS -X POST "http://10.207.154.80:8000/notifications/jobs/consecutive_absence_teacher_email" \
+  -H "Content-Type: application/json" \
+  -d '{"prepareOnly": true}' | python3 -m json.tool
+#
+# RIGHT step 2 — Flutter builds one PDF per pendingStudentReports[].studentId, then:
+# curl -sS -X POST "http://10.207.154.80:8000/notifications/jobs/consecutive_absence_teacher_email" \
+#   -H "Content-Type: application/json" \
+#   -d '{"studentReports": [
+#     {"studentId": "STUDENT_DOC_ID_1", "pdfBase64": "BASE64...", "pdfFileName": "Name1_Report.pdf"},
+#     {"studentId": "STUDENT_DOC_ID_2", "pdfBase64": "BASE64...", "pdfFileName": "Name2_Report.pdf"}
+#   ]}' | python3 -m json.tool
+# Expect: studentEmailsSent == number of students, perStudentResults[].pdfAttached == true
+
+
+curl -sS -X POST "http://10.207.154.80:8000/notifications/jobs/consecutive_absence_teacher_email" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prepareOnly": true,
+    "manualFlagged": [{
+      "studentId": "gPHODc26m0PnyVjzy2tK4uiFI0j1",
+      "classId": "Class1",
+      "studentName": "Student Name"
+    }]
+  }'

@@ -1,0 +1,62 @@
+# Secrets — NEVER commit
+.env
+.env.*
+!.env.example
+*.pem
+*firebase-adminsdk*.json
+*service-account*.json
+attendance-a4aec-*.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+*.egg
+.venv/
+venv/
+env/
+ENV/
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+.cursor/
+
+# Jupyter / logs
+.ipynb_checkpoints/
+*.log
+
+# Large datasets & model artifacts (track code, not multi-GB data)
+data/casia-webface/
+data/data analytic dataset/*.csv
+data/analytics/*.csv
+data/analytics/*.sqlite
+data/analytics/*.xlsx
+data/cache/
+data/models/
+data/face_db/
+data/face_db_custom/
+data/outputs_final/
+data/outputs_scratch/
+models/*.onnx
+models/*.pt
+models/*.pth
+*.pth
+*.ckpt
+
+# Results / exports
+result/
+
+# Keep folder structure but ignore heavy files (optional)
+!data/.gitkeep
+!models/.gitkeep

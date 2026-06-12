@@ -1,0 +1,4 @@
+# TSDB benchmarks only — not needed for normal API
+psycopg2-binary>=2.9,<3.0
+influxdb-client>=1.38,<2.0
+taos-ws-py>=0.3,<1.0

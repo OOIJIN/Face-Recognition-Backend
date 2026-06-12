@@ -1,0 +1,43 @@
+# CRITICAL BUG FOUND: Top-5 Accuracy Calculation
+
+## The Bug (Line 123)
+
+```python
+correct_top5 = sum([label in top5 for label, top5 in zip(all_labels, all_top5_preds)])
+```
+
+**Problem**: `all_labels` is a 1D tensor, `all_top5_preds` is a 2D tensor!
+
+- `all_labels.shape`: `[N]` (e.g., `[1688]`)
+- `all_top5_preds.shape`: `[N, 5]` (e.g., `[1688, 5]`)
+
+When you do `label in top5`:
+- `label` is a **tensor** (not int!)
+- `top5` is a **tensor of 5 predictions**
+- `tensor in tensor` doesn't work as expected in PyTorch!
+
+**Result**: Top-5 accuracy calculation is BROKEN, likely returns 0 or crashes.
+
+**But this doesn't explain top-1 being 0%...**
+
+---
+
+## Let Me Check Top-1 (Line 118)
+
+```python
+correct_top1 = (all_preds == all_labels).sum().item()
+```
+
+This looks correct. So why is it 0%?
+
+**Hypothesis**: `all_preds` and `all_labels` have a mismatch in their values!
+
+Let me add debug output to check...
+
+---
+
+## Action Plan
+
+1. Add debug prints to see actual predictions vs labels
+2. Fix top-5 accuracy calculation
+3. Check if there's a label remapping issue
